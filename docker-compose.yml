@@ -1,0 +1,50 @@
+services:
+  api:
+    build: ./backend
+    env_file: .env
+    environment:
+      CHROMA_PATH: /app/data/chroma
+      UPLOAD_DIR: /app/data/uploads
+      EMBEDDING_CACHE_DIR: /app/data/huggingface
+      HF_HUB_OFFLINE: "false"
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+    ports:
+      - "8000:8000"
+    volumes:
+      - app_data:/app/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 20s
+      timeout: 10s
+      retries: 5
+      start_period: 180s
+    depends_on:
+      mlflow:
+        condition: service_healthy
+  frontend:
+    build: ./frontend
+    environment:
+      VITE_API_BASE: http://localhost:8000
+    ports:
+      - "5173:5173"
+    depends_on:
+      api:
+        condition: service_healthy
+  mlflow:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.mlflow
+    command: ["mlflow", "server", "--backend-store-uri", "sqlite:////app/mlruns/mlflow.db", "--default-artifact-root", "file:/app/mlruns/artifacts", "--host", "0.0.0.0", "--port", "5000", "--workers", "1", "--allowed-hosts", "localhost,127.0.0.1,mlflow,localhost:5000,127.0.0.1:5000,mlflow:5000", "--cors-allowed-origins", "http://localhost:5173"]
+    ports:
+      - "5000:5000"
+    volumes:
+      - mlflow_data:/app/mlruns
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5000/health', timeout=5)"]
+      interval: 20s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+volumes:
+  app_data:
+  mlflow_data:
