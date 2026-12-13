@@ -21,6 +21,8 @@ COPY backend/requirements.txt ./requirements.txt
 RUN pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu \
     && pip install --no-cache-dir -r requirements.txt
 COPY backend/app ./app
+COPY backend/scripts ./scripts
+COPY backend/evaluation ./evaluation
 COPY --from=frontend-build /web/dist ./frontend_dist
 RUN mkdir -p /data/uploads /data/chroma /data/huggingface
 EXPOSE 7860

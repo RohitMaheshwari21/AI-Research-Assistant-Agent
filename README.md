@@ -21,6 +21,8 @@ A student project for searching scientific papers, indexing PDFs, answering with
 
 The repository-root `Dockerfile` is configured for the proposal's Docker-based Hugging Face Space deployment. See [docs/deployment.md](docs/deployment.md) for local and public deployment steps.
 
+For a final evaluation walkthrough, use [docs/demo-guide.md](docs/demo-guide.md).
+
 To preload the two papers named by the proposal, run `cd backend` and then `.\.venv\Scripts\python scripts\seed_proposal_papers.py`. The app also accepts uploaded PDFs and searches for papers on demand.
 
 For local development, see [docs/development.md](docs/development.md). The first screen includes a three-step guide, sample requests, and a live connection indicator. Search results with open-access PDFs can be added directly to the paper library.

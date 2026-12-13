@@ -19,7 +19,7 @@ Project title in the submitted proposal: **AI Research Assistant Agent with Retr
 | Public demo credential handling | The optional API access code protects paper, import, upload, and task endpoints. Public-demo Docker startup requires this value; the browser keeps it only in the current tab session. |
 | Gemini, retry/fallback, error handling | Gemini is the configured provider. Transient generation/search failures get bounded retries; unavailable generation returns the retrieved passages rather than fabricating a synthesis. OpenAI was listed as an alternative, not the proposal's selected provider. |
 | MLflow experiment and evaluation tracking | Agent runs log selected mode, model, embedding/chunk settings, response status, paper/evidence counts, plan/tool-call counts, citation checks, and prompt template version. The retrieval golden-set script logs passage Recall@5, paper Hit@5, and MRR. |
-| Docker Compose packaging | Compose defines the API, frontend, MLflow server, health check, and persistent volumes. |
+| Docker Compose packaging | Compose defines the API, frontend, MLflow server, health check, and persistent volumes. The API image includes the proposal-paper seeding and retrieval-evaluation scripts so a fresh Docker installation can run both workflows. |
 
 ## Verification and remaining limits
 
