@@ -43,7 +43,7 @@ From the backend folder, run ` .\.venv\Scripts\mlflow.exe server --backend-store
 
 ## Evaluation
 
-`backend/evaluation/golden_queries.jsonl` contains one retrieval query for each paper named by the proposal. Index both PDFs, then run `python evaluation/evaluate_retrieval.py` from the backend folder. The script reports Recall@5 and MRR and logs both metrics to MLflow. It is a small smoke evaluation; add more question/passage pairs before reporting final research results.
+`backend/evaluation/golden_queries.jsonl` contains evidence queries for the two starter papers named by the proposal. Index both PDFs, then run `python evaluation/evaluate_retrieval.py` from the backend folder while the configured MLflow tracking service is available. The script reports passage Recall@5, paper Hit@5, and MRR, then logs all three metrics to MLflow. It is a small smoke evaluation; add more question/passage pairs before reporting broader research results.
 
 Use `python scripts/seed_proposal_papers.py` from the backend folder to download and index the two proposal papers from arXiv. The script skips papers already in the library.
 
