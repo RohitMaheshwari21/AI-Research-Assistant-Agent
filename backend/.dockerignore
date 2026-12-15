@@ -7,4 +7,3 @@ mlruns/
 *.db-shm
 *.db-wal
 tests/
-evaluation/
