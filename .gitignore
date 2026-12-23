@@ -8,6 +8,8 @@ dist/
 **/data/
 mlruns/
 outputs/
+output/pdf/
+tmp/
 work/
 *.db
 *.db-shm
