@@ -15,6 +15,8 @@ Stop the services with `Ctrl+C`, or run `docker compose down` from the project f
 
 The repository `README.md` has Docker Space metadata, and the root `Dockerfile` builds the React app and FastAPI service into one container on port 7860. The backend installs CPU-only PyTorch for the local embedding model; GPU/CUDA packages are not needed. The UI and API use the same origin, so the browser never needs a hard-coded API address.
 
+**Plan note:** Hugging Face currently lists CPU Basic hardware at $0 per hour, but creating a Space that runs Docker or Gradio requires a paid personal PRO plan (or an eligible Team/Enterprise plan). This deployment is therefore not guaranteed to be free to create, even if CPU Basic has no hourly charge. Check the current [Spaces plan requirements](https://huggingface.co/docs/hub/spaces-overview#hardware-resources) before creating it.
+
 1. Create a new Space and select **Docker** as its SDK.
 2. Upload the files from this project folder to the Space repository. Include the root `Dockerfile`, `.dockerignore`, and `README.md`.
 3. In **Settings → Variables and secrets**, add these as **Secrets**:
@@ -32,6 +34,7 @@ The Space runs MLflow tracking inside the app's local SQLite database; the separ
 ## What the project owner needs to do
 
 - Create or choose the Hugging Face account/Space that should own the public demo.
+- Confirm that the account can create a Docker Space under Hugging Face's current plan rules; CPU Basic having no hourly charge does not make Space creation free.
 - Add the two private Space secrets above through the Settings page. Never put either value in source files or public chat.
 - If the demo must retain uploaded papers between restarts, attach storage at `/data` in the Space settings.
 
