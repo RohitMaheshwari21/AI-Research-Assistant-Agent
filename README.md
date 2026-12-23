@@ -10,58 +10,301 @@ pinned: false
 
 # AI Research Assistant Agent with Retrieval Augmented Analysis for Automated Literature Review
 
-A student project for searching scientific papers, indexing PDFs, answering with page citations, comparing papers, and drafting literature reviews. The initial version uses FastAPI, React, LangGraph, ChromaDB, Sentence Transformers, PyMuPDF, Gemini, and MLflow.
+A research workspace for finding scientific papers, building a persistent paper library, and producing evidence-grounded answers with page-level citations. The project combines an agent workflow with Retrieval-Augmented Generation (RAG), a React web interface, a FastAPI backend, ChromaDB, Gemini, Docker Compose, and MLflow.
 
-## Quick start
+> **Project status:** The local Docker Compose application, ten-paper starter seed, retrieval evaluation, and proposal coverage documentation are implemented. See [Proposal Coverage](docs/proposal-coverage.md) for requirement mapping and known deployment limits.
 
-1. Install Docker Desktop.
-2. Copy `.env.example` to `.env` and add a Gemini API key. The app can start without a key, but generated answers will use the evidence-only fallback.
-3. Run `docker compose up --build`.
-4. Open `http://localhost:5173`. MLflow experiments are at `http://localhost:5000`.
-5. In a second PowerShell window at the project root, load the starter library once:
+## Contents
 
-   ```powershell
-   docker compose exec api python scripts/seed_proposal_papers.py
-   ```
+- [Features](#features)
+- [Architecture](#architecture)
+- [Technology stack](#technology-stack)
+- [Run locally with Docker](#run-locally-with-docker)
+- [Paper library and persistence](#paper-library-and-persistence)
+- [Use the application](#use-the-application)
+- [API endpoints](#api-endpoints)
+- [MLflow and retrieval evaluation](#mlflow-and-retrieval-evaluation)
+- [Configuration](#configuration)
+- [Project structure](#project-structure)
+- [Development without Docker](#development-without-docker)
+- [Deployment](#deployment)
+- [Troubleshooting](#troubleshooting)
+- [Security and limitations](#security-and-limitations)
 
-   It indexes ten open-access papers covering the proposal examples, RAG, and research agents. The Compose volume keeps papers and Chroma chunks across restarts.
+## Features
 
-The repository-root `Dockerfile` is configured for the proposal's Docker-based Hugging Face Space deployment. See [docs/deployment.md](docs/deployment.md) for local and public deployment steps.
+- Upload and index research PDFs, preserving page numbers in retrieved passages.
+- Search arXiv and Semantic Scholar for scientific papers.
+- Add supported open-access PDFs from search results to the local library.
+- Split cleaned page text into 1,000-character chunks with 150-character overlap.
+- Embed chunks with sentence-transformers/all-MiniLM-L6-v2 and store them persistently in ChromaDB.
+- Retrieve up to five relevant passages for research questions.
+- Answer, summarize, search, compare, and draft literature reviews with visible workflow progress.
+- Cite source papers and page numbers, show retrieved evidence, and flag weak evidence or citation mismatches.
+- Track agent runs and retrieval metrics with MLflow.
+- Run the frontend, API, and MLflow as separate local Docker Compose services.
 
-For a final evaluation walkthrough, use [docs/demo-guide.md](docs/demo-guide.md).
+## Architecture
 
-The starter-library seed command above is safe to rerun; it skips papers already indexed. The app also accepts uploaded PDFs and searches for papers on demand.
+~~~mermaid
+flowchart LR
+    User[Researcher] --> Browser[React frontend<br/>localhost:5173]
+    Browser -->|HTTP and streamed events| API[FastAPI backend<br/>localhost:8000]
+    API --> Agent[LangGraph research agent]
+    Agent -->|Search and answer generation| Gemini[Gemini API]
+    Agent -->|Paper search| Sources[arXiv and Semantic Scholar]
+    API -->|PDFs, embeddings, chunks| Chroma[(ChromaDB<br/>app_data volume)]
+    API -->|Runs and metrics| MLflow[MLflow server<br/>localhost:5000]
+    MLflow --> Tracking[(mlflow_data volume)]
+~~~
 
-For local development, see [docs/development.md](docs/development.md). The first screen includes a three-step guide, sample requests, and a live connection indicator. Search results with open-access PDFs can be added directly to the paper library.
+The browser sends a task to FastAPI. The agent chooses the relevant research tools. For evidence-based modes, the backend retrieves passages from ChromaDB and gives those passages to Gemini for synthesis. The API checks citations and streams the answer and progress back to the interface. MLflow records run parameters, status, evidence counts, tool calls, and citation checks.
 
-## First milestone
+For a component-by-component explanation in English/Roman Urdu, see the [Architecture Guide](docs/architecture-guide.md).
 
-- Upload research PDFs and keep page numbers in indexed chunks.
-- Search arXiv and Semantic Scholar, then add supported open-access PDFs to the library.
-- Retrieve up to five relevant passages from the local Chroma library.
-- Answer from retrieved evidence with paper and page citations, IEEE-style references, and a warning when retrieval confidence is low.
-- Stream workflow progress to the React interface.
-- Compare papers and draft literature reviews from indexed evidence.
-- Keep experiments in MLflow and package the services with Docker Compose.
-- Keep the project name and service title aligned with the submitted proposal: **AI Research Assistant Agent with Retrieval Augmented Analysis for Automated Literature Review**.
-- Run unit checks with `cd backend; .\.venv\Scripts\python -m pytest` after installing `requirements-dev.txt`.
-- Run the 16-query retrieval golden set with `cd backend; .\.venv\Scripts\python evaluation\evaluate_retrieval.py` after indexing the starter library.
+## Technology stack
 
-## Project layout
+| Layer | Technologies |
+| --- | --- |
+| User interface | React, Vite |
+| API | Python 3.11+, FastAPI, Uvicorn |
+| Agent workflow | LangGraph, Gemini function/tool calling |
+| Paper search | arXiv API, Semantic Scholar API |
+| PDF processing | PyMuPDF |
+| RAG and vector storage | Sentence Transformers, ChromaDB, recursive text splitting |
+| Experiment tracking | MLflow |
+| Local packaging | Docker, Docker Compose |
 
-```text
-backend/       FastAPI API, paper tools, RAG and agent workflow
-frontend/      React/Vite interface
-data/          Persistent Chroma data and uploaded PDFs (created at runtime)
-mlflow.db     Local MLflow tracking database (created at runtime)
-mlruns/       Local MLflow artifacts (created at runtime)
-```
+## Run locally with Docker
 
-## Notes
+### Requirements
 
-- The proposal names two papers: arXiv:2409.13740 and arXiv:1706.03762. The starter seed adds eight related RAG, agent, and scientific NLP papers. Users can add more PDFs from the interface or search for papers on demand.
-- API keys stay on the backend. Do not put them in frontend environment variables.
-- Semantic Scholar works without a key with lower request limits; set `SEMANTIC_SCHOLAR_API_KEY` if available.
-- The first run downloads the `sentence-transformers/all-MiniLM-L6-v2` model. Allow outbound access for the model and paper APIs.
-- Uploaded PDFs are treated as data. Their contents are never executed as instructions.
-- See [docs/proposal-coverage.md](docs/proposal-coverage.md) for the requirement-by-requirement implementation check and deployment limits.
+- Docker Desktop with the Docker Engine running
+- Internet access for first-time image/model downloads and paper search
+- A Gemini API key for generated answers and summaries
+
+### 1. Configure the environment
+
+From the repository root, create the local environment file:
+
+~~~powershell
+Copy-Item .env.example .env
+~~~
+
+Edit .env and set GEMINI_API_KEY. Keep this file private; it is excluded from Git.
+
+### 2. Build and start the services
+
+~~~powershell
+docker compose up --build -d
+docker compose ps
+~~~
+
+Wait for the API and MLflow health checks to pass. Open:
+
+| Service | Address |
+| --- | --- |
+| Web application | http://localhost:5173 |
+| FastAPI interactive documentation | http://localhost:8000/docs |
+| API health check | http://localhost:8000/health |
+| MLflow dashboard | http://localhost:5000 |
+
+The first image build can take several minutes because Docker installs Python/Node dependencies. Later starts can use:
+
+~~~powershell
+docker compose up -d
+~~~
+
+### 3. Seed the starter paper library
+
+On a fresh installation, run this once from a second PowerShell window in the repository root:
+
+~~~powershell
+docker compose exec api python -u scripts/seed_proposal_papers.py
+~~~
+
+The script skips arXiv papers that are already indexed and can be rerun to resume a partial seed. It downloads and indexes ten open-access papers: the two papers named in the proposal plus related RAG, agent, and scientific NLP work. Seeding requires outbound access to arXiv and the embedding model repository.
+
+Verify the indexed paper count:
+
+~~~powershell
+docker compose exec api python -c "from app.rag import list_indexed_papers; print('Papers:', len(list_indexed_papers()))"
+~~~
+
+On memory-constrained machines, MLflow can use a substantial amount of RAM. If seeding exits with code 137, temporarily stop MLflow while indexing, then start it again:
+
+~~~powershell
+docker compose stop mlflow
+docker compose exec api python -u scripts/seed_proposal_papers.py
+docker compose start mlflow
+~~~
+
+## Paper library and persistence
+
+Uploaded PDFs are validated and saved under /app/data/uploads. PyMuPDF extracts page text; the backend cleans and splits it; Sentence Transformers creates embeddings; and ChromaDB stores vectors, text, and paper/page metadata in the research_papers collection.
+
+In Docker Compose, the named app_data volume is mounted at /app/data. It keeps uploaded PDFs, ChromaDB, and the embedding cache across container stops and rebuilds. MLflow's database and artifacts are kept in the separate mlflow_data volume.
+
+Use docker compose stop and docker compose up -d for normal stop/start. Avoid docker compose down -v unless you intend to delete the named volumes and their data.
+
+## Use the application
+
+1. Open the web application and check the paper count in the library.
+2. Upload a PDF with **Add PDF**, or use paper search and add an available open-access paper.
+3. Select a task mode or use automatic mode:
+   - **Answer:** respond to a question using indexed paper passages.
+   - **Summarize:** summarize methods, findings, or limitations supported by indexed papers.
+   - **Search papers:** find paper metadata from the supported search providers.
+   - **Compare:** compare evidence from at least two papers.
+   - **Literature review:** synthesize evidence from at least three papers.
+4. Open **Retrieved sources** to inspect the passages and page numbers behind an answer.
+5. Check MLflow runs at http://localhost:5000.
+
+An answer depends on what is indexed. A paper appearing in online search is not evidence for an answer until it has been added to the library and indexed. For a guided demonstration, see the [Demo Guide](docs/demo-guide.md).
+
+## API endpoints
+
+| Method | Endpoint | Purpose |
+| --- | --- | --- |
+| GET | /health | API health response |
+| GET | /api/papers | List indexed papers |
+| POST | /api/papers/upload | Validate, upload, and index a PDF |
+| POST | /api/papers/import | Download and index an allowed open-access PDF |
+| POST | /api/tasks/stream | Run an agent task and stream progress/results as Server-Sent Events |
+
+The interactive OpenAPI page is at http://localhost:8000/docs. If APP_ACCESS_PASSWORD is set, protected endpoints require the workspace access code.
+
+## MLflow and retrieval evaluation
+
+Each research task records parameters such as task mode, model, chunk settings, workflow plan, and prompt version, with metrics including evidence count, paper count, tool calls, response status, and citation checks.
+
+The retrieval golden set contains 16 evidence queries. Run it from the repository root:
+
+~~~powershell
+docker compose exec api python evaluation/evaluate_retrieval.py
+~~~
+
+The evaluation reports and logs passage Recall@5, paper Hit@5, and Mean Reciprocal Rank (MRR). This is a small retrieval smoke evaluation; it is not a broad measure of answer accuracy across research topics.
+
+## Configuration
+
+Set these values in the root .env file. .env.example contains the defaults.
+
+| Variable | Purpose | Default |
+| --- | --- | --- |
+| GEMINI_API_KEY | Gemini API credential; required for generated synthesis | empty |
+| GEMINI_MODEL | Gemini model name | gemini-3.5-flash-lite |
+| APP_ACCESS_PASSWORD | Optional local workspace access code; use a strong separate value for a public demo | empty |
+| PUBLIC_DEMO | Enables public-demo startup checks | false |
+| SEMANTIC_SCHOLAR_API_KEY | Optional key for Semantic Scholar request limits | empty |
+| CHROMA_PATH | ChromaDB persistence directory | ./data/chroma |
+| UPLOAD_DIR | Uploaded PDF directory | ./data/uploads |
+| EMBEDDING_CACHE_DIR | Cached Sentence Transformers model files | ./data/huggingface |
+| HF_HUB_OFFLINE | Use the model cache without network access | false |
+| MLFLOW_TRACKING_URI | MLflow tracking endpoint or local store | sqlite:///./mlflow.db |
+| FRONTEND_ORIGIN | Allowed browser origin for API requests | http://localhost:5173 |
+| MAX_UPLOAD_MB | Maximum PDF upload size in megabytes | 30 |
+
+Do not put API keys in frontend variables or commit .env.
+
+## Project structure
+
+~~~text
+.
+├── backend/
+│   ├── app/
+│   │   ├── agent.py          # Agent modes, tools, evidence checks, response workflow
+│   │   ├── config.py         # Environment and application settings
+│   │   ├── llm.py            # Gemini generation and retry handling
+│   │   ├── main.py           # FastAPI routes, upload, streaming, MLflow logging
+│   │   ├── papers.py         # arXiv and Semantic Scholar search
+│   │   └── rag.py            # PDF extraction, chunking, embeddings, ChromaDB
+│   ├── evaluation/           # Retrieval golden set and evaluation script
+│   ├── scripts/              # Starter paper seeding script
+│   ├── tests/                # Backend and API tests
+│   ├── Dockerfile            # API container recipe
+│   └── Dockerfile.mlflow     # MLflow container recipe
+├── frontend/                 # React/Vite interface and Dockerfile
+├── docs/                     # Architecture, demo, development, deployment, coverage guides
+├── docker-compose.yml        # Local API, frontend, MLflow, health checks, volumes
+├── Dockerfile                # Single-container Hugging Face Docker Space build
+├── .env.example              # Safe environment variable template
+└── README.md
+~~~
+
+## Development without Docker
+
+### Backend
+
+~~~powershell
+cd backend
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements-dev.txt
+uvicorn app.main:app --reload --port 8000
+~~~
+
+### Frontend
+
+In another terminal, from the repository root:
+
+~~~powershell
+cd frontend
+npm install
+npm run dev
+~~~
+
+### Tests
+
+From the backend folder:
+
+~~~powershell
+python -m pytest -q
+~~~
+
+The current backend suite has **28 passing tests**. To check a production frontend build from the frontend directory, run:
+
+~~~powershell
+npm run build
+~~~
+
+The Docker Compose file was also validated with `docker compose config -q`. These checks verify the implemented code paths and packaging configuration; they do not guarantee that every generated research answer is factually complete.
+
+For local development settings, API details, and evaluation notes, see the [Development Guide](docs/development.md).
+
+## Deployment
+
+The root Dockerfile packages the built React interface and FastAPI app into one Docker container for a Hugging Face Docker Space. Hosted persistent data must be configured separately; without a persistent /data mount, local files inside the container can be lost on restart.
+
+Hugging Face currently lists CPU Basic at $0/hour, while creating a Docker or Gradio Space requires a paid personal PRO plan or an eligible Team/Enterprise plan. Check [Hugging Face Spaces hardware and plan requirements](https://huggingface.co/docs/hub/spaces-overview#hardware-resources). Deployment setup and required secrets are documented in the [Deployment Guide](docs/deployment.md).
+
+## Troubleshooting
+
+| Symptom | What to check |
+| --- | --- |
+| Browser page does not open | Check Docker Desktop and docker compose ps; wait for the frontend/API services to start. |
+| Paper count is zero | Check that the seed or upload completed; then inspect GET /api/papers or the paper count command above. |
+| Seed stops with exit code 137 | Likely memory pressure. Stop MLflow temporarily, rerun the seed, then start MLflow. |
+| Answer says no evidence | Add and index a relevant PDF; answer/summarize modes use the indexed library. |
+| Gemini generation fails | Check GEMINI_API_KEY, outbound internet access, and API logs with docker compose logs --tail=100 api. |
+| Search result appears but is not in the library | Use **Add to library** for an available open-access PDF; metadata alone is not indexed evidence. |
+| Semantic Scholar warning | It may be rate-limiting unauthenticated requests. Try again later or use arXiv/library results. |
+| Data seems missing after a restart | Confirm the same Compose project/volumes are being used; do not run docker compose down -v. |
+
+## Security and limitations
+
+- Keep .env and API credentials private. The frontend never needs the Gemini key.
+- Uploaded PDFs are parsed as data; their text is not executed as code or treated as trusted system instructions.
+- Only supported arXiv and Semantic Scholar HTTPS hosts can be used for automatic PDF import.
+- Retrieved answers can be incomplete or wrong. Review source passages and cited pages before relying on a claim.
+- The starter library is an example corpus, not comprehensive coverage of all research fields.
+- Live paper search and model generation require outbound network access. Provider rate limits and local memory can affect availability.
+- Public deployment remains dependent on the project owner's hosting account, secrets, and persistent storage configuration.
+
+## Project documentation
+
+- [Architecture guide](docs/architecture-guide.md)
+- [Final demo guide](docs/demo-guide.md)
+- [Development guide](docs/development.md)
+- [Deployment guide](docs/deployment.md)
+- [Proposal coverage review](docs/proposal-coverage.md)
