@@ -65,4 +65,4 @@ async def test_generate_with_tools_configures_bounded_function_calls(monkeypatch
 
     assert answer == "A tool-grounded response"
     assert observed["config"].tools == [sample_tool]
-    assert observed["config"].automatic_function_calling.maximum_remote_calls == 6
+    assert observed["config"].automatic_function_calling.maximum_remote_calls == 7

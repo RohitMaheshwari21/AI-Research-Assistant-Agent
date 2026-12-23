@@ -43,8 +43,8 @@ From the backend folder, run ` .\.venv\Scripts\mlflow.exe server --backend-store
 
 ## Evaluation
 
-`backend/evaluation/golden_queries.jsonl` contains evidence queries for the two starter papers named by the proposal. Index both PDFs, then run `python evaluation/evaluate_retrieval.py` from the backend folder while the configured MLflow tracking service is available. The script reports passage Recall@5, paper Hit@5, and MRR, then logs all three metrics to MLflow. It is a small smoke evaluation; add more question/passage pairs before reporting broader research results.
+`backend/evaluation/golden_queries.jsonl` contains 16 evidence queries across the two proposal papers and the eight related starter papers. Index the starter library, then run `python evaluation/evaluate_retrieval.py` from the backend folder while the configured MLflow tracking service is available. The script reports passage Recall@5, paper Hit@5, and MRR, then logs all three metrics to MLflow. It remains a small smoke evaluation; do not present it as a broad accuracy guarantee.
 
-Use `python scripts/seed_proposal_papers.py` from the backend folder to download and index the two proposal papers from arXiv. The script skips papers already in the library.
+Use `python scripts/seed_proposal_papers.py` from the backend folder to download and index the ten-paper starter library from arXiv: the two proposal papers plus related RAG, agent, and scientific NLP sources. The script skips papers already in the library.
 
 Supported task modes: `auto`, `answer`, `search`, `summarize`, `compare`, and `literature_review`.

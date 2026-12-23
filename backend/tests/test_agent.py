@@ -120,6 +120,128 @@ async def test_search_mode_returns_search_results_without_retrieval(monkeypatch)
 
 
 @pytest.mark.asyncio
+async def test_summarize_mode_only_offers_indexed_source_tools(monkeypatch):
+    seen = {}
+
+    async def fake_generate(_prompt, tools, maximum_tool_calls):
+        seen["tools"] = {tool.__name__ for tool in tools}
+        seen["maximum_tool_calls"] = maximum_tool_calls
+        by_name = {tool.__name__: tool for tool in tools}
+        await by_name["plan_research"](["Check the library", "Retrieve evidence", "Summarize"])
+        await by_name["list_paper_library"]()
+        await by_name["retrieve_paper_passages"]("RAG architecture and limitations")
+        return "The survey describes three RAG paradigms [RAG Survey, p. 1]."
+
+    monkeypatch.setattr(agent, "list_indexed_papers", lambda: [{"paper_id": "paper:survey"}])
+    monkeypatch.setattr(agent, "retrieve", lambda *_args, **_kwargs: [{
+        "text": "The survey describes three RAG paradigms.", "distance": 0.1,
+        "metadata": {"paper_id": "paper:survey", "title": "RAG Survey", "authors": "A. Author",
+                     "year": 2024, "arxiv_id": "2401.12345", "page": 1},
+    }])
+    monkeypatch.setattr(agent, "generate_with_tools", fake_generate)
+
+    result = await agent.run_agent("Summarize RAG approaches", "summarize")
+
+    assert seen["tools"] == {"plan_research", "list_paper_library", "retrieve_paper_passages"}
+    assert seen["maximum_tool_calls"] == 4
+    assert result["status"] == "ok"
+    assert result["tool_calls"] == 3
+
+
+@pytest.mark.asyncio
+async def test_tool_limit_uses_plain_grounded_synthesis_fallback(monkeypatch):
+    seen = {}
+
+    async def exhausted_tools(_prompt, tools, _maximum_tool_calls):
+        by_name = {tool.__name__: tool for tool in tools}
+        await by_name["plan_research"](["Find the source", "Retrieve evidence"])
+        await by_name["list_paper_library"]()
+        await by_name["retrieve_paper_passages"]("survey question")
+        raise RuntimeError("automatic function call limit reached")
+
+    async def synthesize(prompt):
+        seen["prompt"] = prompt
+        return "The survey groups RAG into three paradigms [RAG Survey, p. 2]."
+
+    monkeypatch.setattr(agent, "list_indexed_papers", lambda: [{"paper_id": "paper:survey"}])
+    monkeypatch.setattr(agent, "retrieve", lambda *_args, **_kwargs: [{
+        "text": "The survey groups RAG into three paradigms.", "distance": 0.1,
+        "metadata": {"paper_id": "paper:survey", "title": "RAG Survey", "authors": "A. Author",
+                     "year": 2024, "arxiv_id": "2401.12345", "page": 2},
+    }])
+    monkeypatch.setattr(agent, "generate_with_tools", exhausted_tools)
+    monkeypatch.setattr(agent, "generate_from_evidence", synthesize)
+
+    result = await agent.run_agent("Summarize the RAG survey", "summarize")
+
+    assert result["status"] == "ok"
+    assert "retrieved source passages below" in seen["prompt"]
+    assert "RAG Survey" in seen["prompt"]
+    assert "[RAG Survey, p. 2]" in result["answer"]
+
+
+@pytest.mark.asyncio
+async def test_compare_refuses_to_claim_coverage_from_one_paper(monkeypatch):
+    async def fake_generate(_prompt, tools, _maximum_tool_calls):
+        by_name = {tool.__name__: tool for tool in tools}
+        await by_name["plan_research"](["Retrieve both papers"])
+        await by_name["list_paper_library"]()
+        await by_name["retrieve_paper_passages"]("compare papers", ["paper:one"])
+        return "Paper One reports a method [Paper One, p. 1]."
+
+    monkeypatch.setattr(agent, "list_indexed_papers", lambda: [{"paper_id": "paper:one"}])
+    monkeypatch.setattr(agent, "retrieve", lambda *_args, **_kwargs: [{
+        "text": "A method from paper one.", "distance": 0.1,
+        "metadata": {"paper_id": "paper:one", "title": "Paper One", "authors": "A. Author",
+                     "year": 2024, "arxiv_id": "2401.12345", "page": 1},
+    }])
+    monkeypatch.setattr(agent, "generate_with_tools", fake_generate)
+
+    result = await agent.run_agent("Compare Paper One and Paper Two", "compare")
+
+    assert result["status"] == "insufficient_sources"
+    assert "1 distinct paper(s)" in result["answer"]
+
+
+@pytest.mark.asyncio
+async def test_compare_resolves_named_starter_papers_even_if_model_omits_one_id(monkeypatch):
+    papers = [
+        {"paper_id": "arxiv:2005.11401", "title": "Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks",
+         "arxiv_id": "2005.11401", "authors": "P. Lewis", "year": 2020},
+        {"paper_id": "arxiv:2310.11511", "title": "Self-RAG: Learning to Retrieve, Generate, and Critique through Self-Reflection",
+         "arxiv_id": "2310.11511", "authors": "A. Asai", "year": 2023},
+    ]
+    retrieved_ids = []
+
+    async def fake_generate(_prompt, tools, _maximum_tool_calls):
+        by_name = {tool.__name__: tool for tool in tools}
+        await by_name["plan_research"](["Identify both papers", "Retrieve both sources"])
+        await by_name["list_paper_library"]()
+        # Simulate Gemini omitting the first paper's ID.
+        await by_name["retrieve_paper_passages"]("compare retrieval behavior", ["arxiv:2310.11511"])
+        return ("Original RAG uses a retrieval pipeline [Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks, p. 1]. "
+                "Self-RAG adds reflection tokens [Self-RAG: Learning to Retrieve, Generate, and Critique through Self-Reflection, p. 1].")
+
+    def fake_retrieve(_query, _limit, paper_ids=None):
+        paper_id = paper_ids[0]
+        retrieved_ids.append(paper_id)
+        paper = next(row for row in papers if row["paper_id"] == paper_id)
+        return [{"text": f"Evidence for {paper['title']}.", "distance": 0.1,
+                 "metadata": {**paper, "page": 1}}]
+
+    monkeypatch.setattr(agent, "list_indexed_papers", lambda: papers)
+    monkeypatch.setattr(agent, "retrieve", fake_retrieve)
+    monkeypatch.setattr(agent, "generate_with_tools", fake_generate)
+
+    result = await agent.run_agent(
+        "Compare the original RAG paper and Self-RAG in how they retrieve passages.", "compare")
+
+    assert set(retrieved_ids) == {"arxiv:2005.11401", "arxiv:2310.11511"}
+    assert result["status"] == "ok"
+    assert len({item["metadata"]["paper_id"] for item in result["evidence"]}) == 2
+
+
+@pytest.mark.asyncio
 async def test_no_evidence_prevents_uncited_answer(monkeypatch):
     async def fake_generate(_prompt, tools, _maximum_tool_calls):
         by_name = {tool.__name__: tool for tool in tools}

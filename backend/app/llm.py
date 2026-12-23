@@ -20,7 +20,9 @@ async def _generate(prompt: str, *, tools: list | None = None, maximum_tool_call
                 config = types.GenerateContentConfig(
                     tools=tools,
                     automatic_function_calling=types.AutomaticFunctionCallingConfig(
-                        maximum_remote_calls=maximum_tool_calls,
+                        # The SDK counts the final generation turn in this limit.
+                        # Allow the configured number of tool calls plus one answer turn.
+                        maximum_remote_calls=maximum_tool_calls + 1,
                     ),
                 )
             response = await client.aio.models.generate_content(

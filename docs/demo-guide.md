@@ -17,15 +17,15 @@
 
 The first build downloads model and Python packages; the first PDF indexing request also downloads the embedding model. Keep the terminal open while demonstrating.
 
-## Load the proposal's starter papers
+## Load the starter library
 
-On a fresh install, seed the two papers named in the proposal:
+On a fresh install, open a second PowerShell window at the project root and seed the ten-paper starter library once. It includes both papers named in the proposal plus foundational RAG, agent, and scientific NLP papers:
 
 ```powershell
 docker compose exec api python scripts/seed_proposal_papers.py
 ```
 
-The script skips papers that are already in the library. The PDFs and Chroma index persist in the Compose `app_data` volume.
+The script skips papers that are already in the library, so it is safe to rerun. The PDFs and Chroma index persist in the Compose `app_data` volume.
 
 ## Walk through the features
 
