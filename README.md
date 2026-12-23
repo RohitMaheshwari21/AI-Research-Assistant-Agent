@@ -149,16 +149,46 @@ Use docker compose stop and docker compose up -d for normal stop/start. Avoid do
 
 ## Use the application
 
-1. Open the web application and check the paper count in the library.
-2. Upload a PDF with **Add PDF**, or use paper search and add an available open-access paper.
-3. Select a task mode or use automatic mode:
-   - **Answer:** respond to a question using indexed paper passages.
-   - **Summarize:** summarize methods, findings, or limitations supported by indexed papers.
-   - **Search papers:** find paper metadata from the supported search providers.
-   - **Compare:** compare evidence from at least two papers.
-   - **Literature review:** synthesize evidence from at least three papers.
-4. Open **Retrieved sources** to inspect the passages and page numbers behind an answer.
-5. Check MLflow runs at http://localhost:5000.
+### Frontend controls
+
+| Control | What it does | How to use it |
+| --- | --- | --- |
+| **New research task** | Clears the current question, answer, and activity steps so the user can begin another task. The paper library remains available. | Click the button or press Ctrl+K. |
+| **Research assistant** | Opens the main research workspace. | This is the primary workspace screen. |
+| **Paper library** and the paper count | Scroll to the indexed-paper list and show how many papers are available. | Click the navigation item or the Papers count in the top bar. |
+| **Add PDF** / **Upload paper** | Uploads a local PDF and asks the API to extract, chunk, embed, and index it. | Choose a PDF within the configured upload limit; wait for the indexed-passage confirmation. |
+| **Research task field** | Takes a question or instruction for the agent. | Enter submits the task; Shift+Enter inserts a new line. |
+| **Task mode selector** | Chooses the workflow the agent should run. | Select Auto, Answer from library, Search papers, Summarize papers, Compare papers, or Literature review. |
+| **Sample requests** | Fills the task field with an example and selects its matching mode. | Select Compare 3 papers, Summarize, or Literature review, then edit or submit the example. |
+| **Send task** | Sends the task to FastAPI and starts the agent workflow. | Available when the task field is non-empty and another task is not running. |
+| **Connected / API offline** | Shows whether the browser can reach the API health endpoint. | If offline, start the Docker services and use the on-screen retry button. |
+| **Activity icon and Agent Activity** | Jumps to and displays streamed research steps, progress, and warnings. | Open it while a request runs to see planning, library, search, download, and retrieval steps. |
+| **Retrieved sources** | Reveals the exact passages and page numbers used for an evidence-based response. | Expand it under the response and compare passages with the answer. |
+| **Papers Found / Add to library** | Shows search results and imports supported open-access PDFs into ChromaDB. | Review title/year, then click Add to library. If no PDF is available, the import action is disabled. |
+| **Ask a follow-up question** | Returns focus to the task field for another request. | Click, enter a follow-up, and submit. |
+
+### What each task mode does
+
+| Mode | What the agent does | Source behavior |
+| --- | --- | --- |
+| **Auto mode** | Infers whether the request is a question, search, summary, comparison, or literature review. | Uses the matching workflow. |
+| **Answer from library** | Answers a research question from retrieved indexed passages. | Uses ChromaDB; it does not search and download new papers. |
+| **Search papers** | Finds paper metadata and open-access links from arXiv and Semantic Scholar. | Search results are metadata until a PDF is added to the library. |
+| **Summarize papers** | Summarizes requested methods, findings, or limitations when the indexed passages support them. | Uses the current indexed library. |
+| **Compare papers** | Compares evidence across sources and checks that at least two distinct papers support the response. | May search for and add relevant open-access papers if the library is insufficient. |
+| **Literature review** | Produces a structured synthesis across a topic and checks for evidence from at least three papers. | May search for and add relevant open-access papers if needed. |
+
+### Typical user workflow
+
+1. Start the Docker services and open the workspace. Confirm the top bar says **Connected** and check that the Papers count is not zero.
+2. Add sources first if the topic is not covered. Upload a PDF or use Search papers, then add a result with an available PDF to the library.
+3. Enter a clear research request and choose a mode. Include the expected scope, such as methods, findings, limitations, or comparison criteria.
+4. Submit the request. Read the live Agent Activity steps and any warnings while the agent works.
+5. Read the response status. **Evidence grounded** means the citations passed the configured checks; **Check the evidence** means inspect the passages carefully; **More sources needed** means add relevant papers and retry.
+6. Expand **Retrieved sources**, verify the cited passages and pages, and use **Ask a follow-up question** for the next task.
+7. Inspect the resulting run in MLflow at http://localhost:5000 if you need to demonstrate tracking.
+
+If a shared/public workspace access code is enabled, an access dialog appears first. Enter the code provided by the owner; the frontend keeps it in the current browser tab session.
 
 An answer depends on what is indexed. A paper appearing in online search is not evidence for an answer until it has been added to the library and indexed. For a guided demonstration, see the [Demo Guide](docs/demo-guide.md).
 
