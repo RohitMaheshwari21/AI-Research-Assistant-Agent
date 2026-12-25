@@ -135,13 +135,8 @@ async def test_search_mode_returns_search_results_without_retrieval(monkeypatch)
 async def test_summarize_mode_only_offers_indexed_source_tools(monkeypatch):
     seen = {}
 
-    async def fake_generate(_prompt, tools, maximum_tool_calls):
-        seen["tools"] = {tool.__name__ for tool in tools}
-        seen["maximum_tool_calls"] = maximum_tool_calls
-        by_name = {tool.__name__: tool for tool in tools}
-        await by_name["plan_research"](["Check the library", "Retrieve evidence", "Summarize"])
-        await by_name["list_paper_library"]()
-        await by_name["retrieve_paper_passages"]("RAG architecture and limitations")
+    async def fake_generate(prompt):
+        seen["prompt"] = prompt
         return "The survey describes three RAG paradigms [RAG Survey, p. 1]."
 
     monkeypatch.setattr(agent, "list_indexed_papers", lambda: [{"paper_id": "paper:survey"}])
@@ -150,30 +145,25 @@ async def test_summarize_mode_only_offers_indexed_source_tools(monkeypatch):
         "metadata": {"paper_id": "paper:survey", "title": "RAG Survey", "authors": "A. Author",
                      "year": 2024, "arxiv_id": "2401.12345", "page": 1},
     }])
-    monkeypatch.setattr(agent, "generate_with_tools", fake_generate)
+    monkeypatch.setattr(agent, "generate_from_evidence", fake_generate)
 
     result = await agent.run_agent("Summarize RAG approaches", "summarize")
 
-    assert seen["tools"] == {"plan_research", "list_paper_library", "retrieve_paper_passages"}
-    assert seen["maximum_tool_calls"] == 4
     assert result["status"] == "ok"
     assert result["tool_calls"] == 3
+    assert "RETRIEVED PASSAGES:" in seen["prompt"]
 
 
 @pytest.mark.asyncio
-async def test_tool_limit_uses_plain_grounded_synthesis_fallback(monkeypatch):
+async def test_summarize_uses_plain_grounded_synthesis_without_gemini_tool_loop(monkeypatch):
     seen = {}
-
-    async def exhausted_tools(_prompt, tools, _maximum_tool_calls):
-        by_name = {tool.__name__: tool for tool in tools}
-        await by_name["plan_research"](["Find the source", "Retrieve evidence"])
-        await by_name["list_paper_library"]()
-        await by_name["retrieve_paper_passages"]("survey question")
-        raise RuntimeError("automatic function call limit reached")
 
     async def synthesize(prompt):
         seen["prompt"] = prompt
         return "The survey groups RAG into three paradigms [RAG Survey, p. 2]."
+
+    async def unexpected_tools(*_args):
+        pytest.fail("Summarize mode should not enter Gemini's automatic tool loop")
 
     monkeypatch.setattr(agent, "list_indexed_papers", lambda: [{"paper_id": "paper:survey"}])
     monkeypatch.setattr(agent, "retrieve", lambda *_args, **_kwargs: [{
@@ -181,13 +171,13 @@ async def test_tool_limit_uses_plain_grounded_synthesis_fallback(monkeypatch):
         "metadata": {"paper_id": "paper:survey", "title": "RAG Survey", "authors": "A. Author",
                      "year": 2024, "arxiv_id": "2401.12345", "page": 2},
     }])
-    monkeypatch.setattr(agent, "generate_with_tools", exhausted_tools)
+    monkeypatch.setattr(agent, "generate_with_tools", unexpected_tools)
     monkeypatch.setattr(agent, "generate_from_evidence", synthesize)
 
     result = await agent.run_agent("Summarize the RAG survey", "summarize")
 
     assert result["status"] == "ok"
-    assert "retrieved source passages below" in seen["prompt"]
+    assert "RETRIEVED PASSAGES:" in seen["prompt"]
     assert "RAG Survey" in seen["prompt"]
     assert "[RAG Survey, p. 2]" in result["answer"]
 
@@ -274,10 +264,7 @@ async def test_no_evidence_prevents_uncited_answer(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_answer_flags_weak_retrieval_and_formats_ieee_reference(monkeypatch):
-    async def fake_generate(_prompt, tools, _maximum_tool_calls):
-        by_name = {tool.__name__: tool for tool in tools}
-        await by_name["plan_research"](["Retrieve evidence"])
-        await by_name["retrieve_paper_passages"]("question")
+    async def fake_generate(_prompt):
         return "The study reports a result [Sample Study, p. 4]."
 
     monkeypatch.setattr(agent, "list_indexed_papers", lambda: [{"paper_id": "paper:one"}])
@@ -286,7 +273,7 @@ async def test_answer_flags_weak_retrieval_and_formats_ieee_reference(monkeypatc
         "metadata": {"paper_id": "paper:one", "title": "Sample Study", "authors": "A. Researcher",
                      "year": 2025, "arxiv_id": "2501.01234", "page": 4},
     }])
-    monkeypatch.setattr(agent, "generate_with_tools", fake_generate)
+    monkeypatch.setattr(agent, "generate_from_evidence", fake_generate)
 
     result = await agent.run_agent("What did the study report?", "answer")
 

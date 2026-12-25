@@ -334,8 +334,31 @@ Use only passages returned by retrieve_paper_passages for factual claims in summ
         from langgraph.graph import END, START, StateGraph
 
         async def agent_node(current: AgentState) -> AgentState:
+            if mode in {"answer", "summarize"}:
+                await plan_research([
+                    "Check the indexed paper library",
+                    "Retrieve relevant passages with page numbers",
+                    "Write a grounded answer with citations",
+                ])
+                await list_paper_library()
+                retrieved = await retrieve_paper_passages(task)
+                passages = retrieved.get("evidence", [])
+                if not passages:
+                    return {**state, "answer": "I could not find supporting passages in the indexed papers. Add or search for readable papers, then try again."}
+                synthesis_prompt = f"""Answer the user's request using only the retrieved source passages below.
+If the passages do not support a part of the request, say what is missing. Do not call tools or invent facts.
+Cite every material claim as [Exact Paper Title, p. N]. Finish with a concise IEEE-style references list.
+
+REQUEST MODE: {mode}
+USER REQUEST: {task}
+RETRIEVED PASSAGES:
+{json.dumps(passages, ensure_ascii=False)}"""
+                await report("agent", "Gemini is writing from the retrieved evidence")
+                answer = await generate_from_evidence(synthesis_prompt)
+                return {**state, "answer": answer}
+
             await report("agent", "Gemini is planning the steps and choosing research tools")
-            tool_limit = {"answer": 3, "summarize": 3, "search": 3}.get(mode, MAX_AGENT_TOOL_CALLS)
+            tool_limit = {"search": 3}.get(mode, MAX_AGENT_TOOL_CALLS)
             answer = await generate_with_tools(prompt, tools, tool_limit)
             return {**state, "answer": answer}
 
