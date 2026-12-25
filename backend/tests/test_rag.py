@@ -115,6 +115,7 @@ def test_index_pdf_extracts_upload_metadata_and_uses_stable_identity(tmp_path, m
 
     monkeypatch.setattr(rag, "_collection_handle", lambda: fake_collection)
     monkeypatch.setattr(rag, "_embedder", lambda: FakeEmbedder())
+    monkeypatch.setattr(rag, "_arxiv_metadata", lambda _arxiv_id: None)
 
     first_path = tmp_path / "uploaded-paper.pdf"
     doc = pymupdf.open()

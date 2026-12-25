@@ -2,9 +2,12 @@ import hashlib
 import re
 import math
 import os
+import xml.etree.ElementTree as ET
 from collections import Counter
 from pathlib import Path
 from typing import Any
+
+import httpx
 
 from .config import get_settings
 
@@ -125,10 +128,32 @@ def _front_matter_title(page_lines: list[list[str]]) -> str | None:
     return title if len(title) >= 8 else None
 
 
+def _arxiv_metadata(arxiv_id: str) -> dict[str, Any] | None:
+    """Return the canonical title/authors for an arXiv PDF when available."""
+    response = httpx.get(
+        "https://export.arxiv.org/api/query",
+        params={"id_list": canonical_arxiv_id(arxiv_id), "max_results": 1},
+        timeout=5.0,
+    )
+    response.raise_for_status()
+    root = ET.fromstring(response.text)
+    entry = root.find("{http://www.w3.org/2005/Atom}entry")
+    if entry is None:
+        return None
+    title = " ".join((entry.findtext("{http://www.w3.org/2005/Atom}title") or "").split())
+    authors = [" ".join((node.findtext("{http://www.w3.org/2005/Atom}name") or "").split())
+               for node in entry.findall("{http://www.w3.org/2005/Atom}author")]
+    published = entry.findtext("{http://www.w3.org/2005/Atom}published") or ""
+    year_match = re.match(r"(19\d{2}|20\d{2})", published)
+    return {"title": title, "authors": [name for name in authors if name],
+            "year": int(year_match.group(1)) if year_match else None}
+
+
 def index_pdf(pdf_path: Path, title: str | None = None, paper_id: str | None = None,
               authors: list[str] | None = None, year: int | None = None, arxiv_id: str | None = None) -> dict[str, Any]:
     import pymupdf
 
+    provided_title = title is not None
     doc = pymupdf.open(pdf_path)
     try:
         pdf_metadata = doc.metadata or {}
@@ -151,6 +176,15 @@ def index_pdf(pdf_path: Path, title: str | None = None, paper_id: str | None = N
                 front_matter, re.IGNORECASE,
             )
             arxiv_id = arxiv_match.group(1) if arxiv_match else None
+        if arxiv_id and not provided_title:
+            try:
+                canonical = _arxiv_metadata(arxiv_id)
+            except (httpx.HTTPError, ET.ParseError, ValueError):
+                canonical = None
+            if canonical and canonical.get("title"):
+                title = canonical["title"]
+                authors = authors or canonical.get("authors") or []
+                year = year or canonical.get("year")
         normalized_title = re.sub(r"[^a-z0-9]+", " ", title.casefold()).strip()
         if not paper_id:
             if arxiv_id:

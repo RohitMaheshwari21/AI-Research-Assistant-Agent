@@ -118,7 +118,11 @@ def _ieee_references(evidence: list[dict[str, Any]]) -> str:
 
 def _replace_references_section(answer: str, evidence: list[dict[str, Any]]) -> str:
     """Keep one bibliography and use trusted metadata instead of model-made titles."""
-    body = re.split(r"(?im)^\s*(?:#{1,6}\s*)?references\s*$", answer, maxsplit=1)[0].rstrip()
+    body = re.split(
+        r"(?im)^\s*(?:#{1,6}\s*)?(?:\*\*|__)?\s*references\s*(?:\*\*|__)?\s*:?\s*$",
+        answer,
+        maxsplit=1,
+    )[0].rstrip()
     references = _ieee_references(evidence)
     return f"{body}\n\n### References\n{references}" if references else body
 

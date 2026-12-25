@@ -24,7 +24,7 @@ def test_references_section_is_replaced_with_one_canonical_bibliography():
                               "year": 2019, "arxiv_id": "1810.04805v2", "page": 4}}]
 
     answer = agent._replace_references_section(
-        "Summary text.\n\nReferences\n[internal-id] internal-id, pp. 3, 4.", evidence)
+        "Summary text.\n\n**References**\n[internal-id] internal-id, pp. 3, 4.", evidence)
 
     assert answer.count("References") == 1
     assert "internal-id" not in answer
