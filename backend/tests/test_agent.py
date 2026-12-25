@@ -15,6 +15,19 @@ def test_auto_mode_routes_common_research_requests():
     assert infer_mode("What does the paper conclude?", "auto") == "answer"
 
 
+def test_result_section_preserves_contiguous_evidence_without_crossing_pages():
+    def row(index, page, text):
+        return {"chunk_index": index, "metadata": {"page": page, "paper_id": "sample"}, "text": text}
+
+    rows = [row(2, 6, "The score was 0.81."), row(0, 6, "D. Results The first experiment"),
+            row(1, 6, "The first experiment compared two groups."),
+            row(3, 7, "Different page"), row(4, 6, "After a gap")]
+    passages = agent._section_passages(rows, False, True)
+    assert passages[0]["text"] == "D. Results The first experiment compared two groups.\nThe score was 0.81."
+    assert passages[0]["metadata"]["page"] == 6
+    assert len(passages) == 3
+
+
 def test_explicit_mode_is_preserved():
     assert infer_mode("Any request", "compare") == "compare"
 
