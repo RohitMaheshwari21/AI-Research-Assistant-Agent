@@ -259,6 +259,10 @@ def retrieve_many(queries: list[str], limit: int = 5,
             meta = (metadatas[query_index] or [])[item_index] or {}
             distance = (distances[query_index] or [])[item_index]
             results.append({"text": text, "metadata": meta, "distance": distance})
+            if raw.get("ids"):
+                part = re.search(r":c(\d+)$", raw["ids"][query_index][item_index])
+                if part:
+                    results[-1]["chunk_index"] = int(part[1])
         batch_results.append(results)
     return batch_results
 
