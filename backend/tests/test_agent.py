@@ -19,6 +19,16 @@ def test_explicit_mode_is_preserved():
     assert infer_mode("Any request", "compare") == "compare"
 
 
+def test_grouped_page_citations_require_every_page_from_the_right_paper():
+    evidence = [{"metadata": {"title": title, "page": page}}
+                for title, page in [("Alpha", 1), ("Alpha", 2), ("Beta", 3)]]
+    check = agent._validate_citations
+    assert check("[Alpha, p. 1, p. 2; Beta, p. 3]", evidence)["valid"]
+    assert check("[Alpha, pp. 1–2]", evidence)["valid"]
+    assert not check("[Alpha, pp. 1–3]", evidence)["valid"]
+    assert not check("[Alpha, p. 1; Beta, p. 2]", evidence)["valid"]
+
+
 def test_references_section_is_replaced_with_one_canonical_bibliography():
     evidence = [{"metadata": {"title": "BERT: A Research Paper", "authors": "J. Devlin",
                               "year": 2019, "arxiv_id": "1810.04805v2", "page": 4}}]
