@@ -292,7 +292,7 @@ From the backend folder:
 python -m pytest -q
 ~~~
 
-The current backend suite has **28 passing tests**. To check a production frontend build from the frontend directory, run:
+The current backend suite has **33 passing tests**. To check a production frontend build from the frontend directory, run:
 
 ~~~powershell
 npm run build

@@ -98,6 +98,15 @@ def canonical_arxiv_id(value: str | None) -> str:
     return re.sub(r"v\d+$", "", (value or "").strip())
 
 
+def _paper_metadata(meta: dict) -> dict:
+    """Repair the legacy BERT import on read, without rewriting stored vectors."""
+    if (canonical_arxiv_id(meta.get("arxiv_id")) == "1810.04805"
+            and (meta.get("title") or "").endswith("Understanding Jacob Devlin")):
+        return {**meta, "title": meta["title"].removesuffix(" Jacob Devlin"),
+                "authors": meta.get("authors") or "J. Devlin, M.-W. Chang, K. Lee, and K. Toutanova"}
+    return meta
+
+
 def _front_matter_title(page_lines: list[list[str]]) -> str | None:
     """Use the first-page heading when a PDF has no useful embedded title."""
     if not page_lines:
@@ -256,7 +265,7 @@ def retrieve_many(queries: list[str], limit: int = 5,
     for query_index in range(len(queries)):
         results = []
         for item_index, text in enumerate(documents[query_index] or []):
-            meta = (metadatas[query_index] or [])[item_index] or {}
+            meta = _paper_metadata((metadatas[query_index] or [])[item_index] or {})
             distance = (distances[query_index] or [])[item_index]
             results.append({"text": text, "metadata": meta, "distance": distance})
             if raw.get("ids"):
@@ -274,6 +283,7 @@ def list_indexed_papers() -> list[dict[str, Any]]:
     for meta in rows.get("metadatas") or []:
         if not meta:
             continue
+        meta = _paper_metadata(meta)
         pid = meta.get("paper_id", "")
         arxiv_id = canonical_arxiv_id(meta.get("arxiv_id"))
         key = arxiv_id or pid

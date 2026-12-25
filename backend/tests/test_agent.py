@@ -42,6 +42,16 @@ def test_grouped_page_citations_require_every_page_from_the_right_paper():
     assert not check("[Alpha, p. 1; Beta, p. 2]", evidence)["valid"]
 
 
+def test_citation_checks_reject_mixed_numeric_and_missing_review_sources():
+    evidence = [{"metadata": {"title": t, "page": 1}} for t in ("A", "B", "C")]
+    check = agent._validate_citations
+    body = "Result [A, p. 1]. Other finding [B, p. 1]."
+    assert not check(body + " Unsupported [3].", evidence)["valid"]
+    assert check(body + "\n### References\n[1] A", evidence, "compare")["valid"]
+    assert not check(body, evidence, "literature_review")["valid"]
+    assert check(body + " Third [C, p. 1].", evidence, "literature_review")["valid"]
+
+
 def test_references_section_is_replaced_with_one_canonical_bibliography():
     evidence = [{"metadata": {"title": "BERT: A Research Paper", "authors": "J. Devlin",
                               "year": 2019, "arxiv_id": "1810.04805v2", "page": 4}}]
@@ -91,6 +101,8 @@ async def test_gemini_tool_plan_searches_indexes_and_compares_three_papers(monke
         by_name = {tool.__name__: tool for tool in tools}
         await by_name["plan_research"](["Search papers", "Download three papers", "Compare evidence"])
         await by_name["list_paper_library"]()
+        await by_name["plan_research"](["Repeat the same work"])
+        await by_name["list_paper_library"]()
         result = await by_name["search_research_papers"]("RAG evaluation", 8)
         await by_name["add_papers_to_library"]([p["paper_id"] for p in result["papers"]])
         await by_name["retrieve_paper_passages"]("Compare their methods", [p.paper_id for p in papers])
@@ -121,6 +133,8 @@ async def test_gemini_tool_plan_searches_indexes_and_compares_three_papers(monke
     assert result["status"] == "ok"
     assert result["citation_check"]["valid"] is True
     assert result["tool_calls"] == 5
+    assert sum(message.startswith("Plan:") for _, message in events) == 1
+    assert sum(step == "library" for step, _ in events) == 1
     assert "Plan:" in " ".join(message for _, message in events)
     assert "### References" in result["answer"]
 
