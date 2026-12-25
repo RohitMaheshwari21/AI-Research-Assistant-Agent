@@ -88,12 +88,15 @@ async def search_papers(query: str, limit: int = 5) -> tuple[list[Paper], list[s
                 results.extend(await fn(query, limit))
                 break
             except (httpx.HTTPError, ValueError, ET.ParseError) as exc:
+                if isinstance(exc, httpx.HTTPStatusError) and exc.response.status_code == 429:
+                    errors.append(f"{provider} temporarily limited requests (429). Results may be incomplete. Try again later.")
+                    break
                 if attempt == 1:
                     errors.append(f"{provider}: {str(exc)[:180]}")
                 else:
                     await asyncio.sleep(0.5)
     unique = {}
     for paper in results:
-        key = paper.arxiv_id or paper.title.casefold()
+        key = re.sub(r"v\d+$", "", paper.arxiv_id) if paper.arxiv_id else paper.title.casefold()
         unique.setdefault(key, paper)
     return list(unique.values())[:limit], errors

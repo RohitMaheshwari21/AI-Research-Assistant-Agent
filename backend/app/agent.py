@@ -71,6 +71,20 @@ def infer_mode(task: str, requested: str) -> str:
     return "answer"
 
 
+def _search_constraints(task: str, query: str, limit: int):
+    numbers = "one two three four five six seven eight nine ten".split()
+    count = re.search(r"\b(\d{1,2}|" + "|".join(numbers) +
+                      r")\s+(?:(?:recent|latest|open[- ]access|research|scientific|relevant|top)\s+)*(?:papers|articles|studies)\b", task.casefold())
+    if count:
+        token = count[1]
+        limit = min(10, max(1, int(token) if token.isdigit() else numbers.index(token) + 1))
+    years = re.search(r"\b((?:19|20)\d{2})\s*(?:and|to|through|[-–—])\s*((?:19|20)\d{2})\b", task, re.I)
+    bounds = sorted(map(int, years.groups())) if years else None
+    if bounds:
+        query = re.sub(r"\b(?:19|20)\d{2}\b", "", query).strip(" ,–-") or query
+    return query, limit, bounds
+
+
 def _normalized_words(value: str) -> str:
     return re.sub(r"[^a-z0-9]+", " ", value.casefold()).strip()
 
@@ -251,8 +265,22 @@ async def run_agent(task: str, requested_mode: str = "auto",
         limit = max(1, min(int(limit), 10))
         if mode in {"compare", "literature_review"}:
             limit = max(limit, 8)
+        if mode == "search":
+            query, limit, bounds = _search_constraints(task, query, limit)
         await report("search", f"Searching arXiv and Semantic Scholar for: {query[:100]}")
-        papers, errors = await search_papers(query, limit=limit)
+        papers, errors = await search_papers(query, limit=max(limit, 30) if mode == "search" else limit)
+        if mode == "search":
+            if bounds:
+                papers = [p for p in papers if p.year and bounds[0] <= p.year <= bounds[1]]
+            if re.search(r"open[- ]access", task, re.I):
+                papers = [p for p in papers if p.pdf_url]
+            terms = set(re.findall(r"[a-z]{4,}", query.casefold())) - {"with", "from", "papers", "research"}
+            def score(paper):
+                title = set(re.findall(r"[a-z]+", paper.title.casefold()))
+                abstract = set(re.findall(r"[a-z]+", (paper.abstract or "").casefold()))
+                return 3 * len(title & terms) + len(abstract & terms)
+
+            papers = sorted(papers, key=score, reverse=True)[:limit]
         state["papers"] = [paper.model_dump() for paper in papers]
         state["errors"].extend(errors)
         await report("search", f"Found {len(papers)} distinct papers")
@@ -522,6 +550,16 @@ RETRIEVED PASSAGES:
                       "status": "error"}
 
     answer = result.get("answer", "")
+    if mode == "search" and state.get("tool_calls") and "papers" in state:
+        rows = state["papers"]
+        if rows:
+            answer = "\n\n".join(
+                f"{i}. **{p['title']}** ({p.get('year') or 'n.d.'}) — "
+                + (", ".join(p.get("authors") or []) or "Authors unavailable")
+                + (f" [Paper]({p['url']})" if p.get("url") else "")
+                for i, p in enumerate(rows, 1))
+        elif result.get("status") == "partial":
+            answer = "No matching papers were returned. Try a broader topic or date range."
     evidence = result.get("evidence", [])
     if mode != "search" and evidence and result.get("status") == "ok":
         answer = _replace_references_section(answer, evidence)
