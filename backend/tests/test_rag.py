@@ -151,6 +151,18 @@ def test_index_pdf_extracts_upload_metadata_and_uses_stable_identity(tmp_path, m
     assert len(fake_collection.records) == 1
 
 
+def test_front_matter_title_is_used_when_pdf_metadata_has_no_title():
+    title = rag._front_matter_title([[
+        "BERT: Pre-training of Deep Bidirectional Transformers for",
+        "Language Understanding",
+        "Jacob Devlin Ming-Wei Chang Kenton Lee Kristina Toutanova",
+        "Google AI Language",
+        "Abstract",
+    ]])
+
+    assert title == "BERT: Pre-training of Deep Bidirectional Transformers for Language Understanding"
+
+
 def test_retrieve_many_batches_queries_and_returns_per_query_results(monkeypatch):
     seen = {}
 

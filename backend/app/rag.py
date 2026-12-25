@@ -95,6 +95,36 @@ def canonical_arxiv_id(value: str | None) -> str:
     return re.sub(r"v\d+$", "", (value or "").strip())
 
 
+def _front_matter_title(page_lines: list[list[str]]) -> str | None:
+    """Use the first-page heading when a PDF has no useful embedded title."""
+    if not page_lines:
+        return None
+    title_lines: list[str] = []
+    for raw_line in page_lines[0]:
+        line = " ".join(raw_line.split())
+        if not line:
+            if title_lines:
+                continue
+            continue
+        if re.search(r"\b(?:arxiv|doi)\s*[:/]", line, re.IGNORECASE):
+            continue
+        if (re.search(r"\babstract\b", line, re.IGNORECASE)
+                or re.match(r"^(?:\d+(?:\.\d+)*\s+)?introduction\b", line, re.IGNORECASE)
+                or re.search(r"[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}", line)
+                or re.search(r"\b(university|institute|department|laboratory|google ai|research lab)\b", line, re.IGNORECASE)):
+            break
+        words = re.findall(r"\b[A-Z][a-z]+(?:-[A-Z][a-z]+)?\b", line)
+        if len(words) >= 6:
+            break
+        if re.fullmatch(r"\d{1,4}", line):
+            continue
+        title_lines.append(line)
+        if len(title_lines) >= 3:
+            break
+    title = " ".join(title_lines).strip(" \t-–—")
+    return title if len(title) >= 8 else None
+
+
 def index_pdf(pdf_path: Path, title: str | None = None, paper_id: str | None = None,
               authors: list[str] | None = None, year: int | None = None, arxiv_id: str | None = None) -> dict[str, Any]:
     import pymupdf
@@ -105,7 +135,7 @@ def index_pdf(pdf_path: Path, title: str | None = None, paper_id: str | None = N
         page_lines = [page.get_text("text").splitlines() for page in doc]
         raw_title = (pdf_metadata.get("title") or "").strip()
         title = title or (raw_title if raw_title and raw_title.casefold() not in {"untitled", "unknown"}
-                          else Path(pdf_path).stem)
+                          else _front_matter_title(page_lines) or Path(pdf_path).stem)
         if not authors:
             author_text = (pdf_metadata.get("author") or "").strip()
             authors = [author_text] if author_text else []

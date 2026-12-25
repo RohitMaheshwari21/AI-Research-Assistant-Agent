@@ -19,6 +19,18 @@ def test_explicit_mode_is_preserved():
     assert infer_mode("Any request", "compare") == "compare"
 
 
+def test_references_section_is_replaced_with_one_canonical_bibliography():
+    evidence = [{"metadata": {"title": "BERT: A Research Paper", "authors": "J. Devlin",
+                              "year": 2019, "arxiv_id": "1810.04805v2", "page": 4}}]
+
+    answer = agent._replace_references_section(
+        "Summary text.\n\nReferences\n[internal-id] internal-id, pp. 3, 4.", evidence)
+
+    assert answer.count("References") == 1
+    assert "internal-id" not in answer
+    assert '“BERT: A Research Paper”' in answer
+
+
 @pytest.mark.asyncio
 async def test_gemini_tool_plan_searches_indexes_and_compares_three_papers(monkeypatch, tmp_path):
     papers = [Paper(

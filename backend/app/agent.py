@@ -116,6 +116,13 @@ def _ieee_references(evidence: list[dict[str, Any]]) -> str:
     return "\n".join(lines)
 
 
+def _replace_references_section(answer: str, evidence: list[dict[str, Any]]) -> str:
+    """Keep one bibliography and use trusted metadata instead of model-made titles."""
+    body = re.split(r"(?im)^\s*(?:#{1,6}\s*)?references\s*$", answer, maxsplit=1)[0].rstrip()
+    references = _ieee_references(evidence)
+    return f"{body}\n\n### References\n{references}" if references else body
+
+
 def _validate_citations(answer: str, evidence: list[dict[str, Any]]) -> dict[str, Any]:
     allowed = {
         (str((item.get("metadata") or {}).get("title") or "").casefold().strip(),
@@ -324,7 +331,7 @@ Use only passages returned by retrieve_paper_passages for factual claims in summ
 
         async def agent_node(current: AgentState) -> AgentState:
             await report("agent", "Gemini is planning the steps and choosing research tools")
-            tool_limit = {"answer": 4, "summarize": 4, "search": 3}.get(mode, MAX_AGENT_TOOL_CALLS)
+            tool_limit = {"answer": 3, "summarize": 3, "search": 3}.get(mode, MAX_AGENT_TOOL_CALLS)
             answer = await generate_with_tools(prompt, tools, tool_limit)
             return {**state, "answer": answer}
 
@@ -347,9 +354,7 @@ Use only passages returned by retrieve_paper_passages for factual claims in summ
                     notices.append("the page citations could not all be matched to the retrieved passages")
                 answer = "**Please check the evidence:** " + "; ".join(notices) + ". Review the cited pages before relying on the response.\n\n" + answer
                 return {"answer": answer, "status": "low_confidence", "citation_check": citation_check}
-            references = _ieee_references(evidence)
-            if references and "### References" not in answer:
-                answer += "\n\n### References\n" + references
+            answer = _replace_references_section(answer, evidence)
             return {"answer": answer, "status": "ok", "citation_check": citation_check}
 
         graph = StateGraph(AgentState)
@@ -410,9 +415,7 @@ RETRIEVED PASSAGES:
     answer = result.get("answer", "")
     evidence = result.get("evidence", [])
     if mode != "search" and evidence and result.get("status") == "ok":
-        references = _ieee_references(evidence)
-        if references and "### References" not in answer:
-            answer += "\n\n### References\n" + references
+        answer = _replace_references_section(answer, evidence)
     if mode in {"compare", "literature_review"}:
         source_count = len({item.get("metadata", {}).get("paper_id") or item.get("metadata", {}).get("title")
                             for item in evidence})
