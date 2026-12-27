@@ -53,3 +53,9 @@ Press **Ctrl+C** in the Compose terminal. This stops the services and keeps the 
 ## Public deployment
 
 The root `Dockerfile` is prepared for the proposal's Docker Space deployment. Follow [deployment.md](deployment.md) to create the Space and add `GEMINI_API_KEY` and a separate `APP_ACCESS_PASSWORD` as private secrets. The project owner must complete account sign-in and secret entry; never send those values in chat.
+
+## Live execution evidence
+
+The local app answered an encoder question from *Attention Is All You Need*. Open the [agent steps](screenshots/trace.png), [cited answer](screenshots/answer.png) and [invalid PDF response](screenshots/invalid.png).
+
+To exercise retrieval and agent tools, seed the library and add arXiv papers 1810.04805 and 2506.22486. With the local API running on port 8000, run `python -X utf8 backend/scripts/check_hybrid.py` from the repository root. This sends 21 live requests including negative tests and external searches. Gemini usage counts against the configured account. Review the JSON events in local-test-results privately. The script skips existing records. Use an empty output directory for a fresh run. Only use a non-sensitive test library.

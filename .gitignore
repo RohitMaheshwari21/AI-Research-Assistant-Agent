@@ -15,3 +15,5 @@ work/
 *.db-shm
 *.db-wal
 *.log
+
+local-test-results/

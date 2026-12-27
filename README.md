@@ -338,3 +338,5 @@ Hugging Face currently lists CPU Basic at $0/hour, while creating a Docker or Gr
 - [Development guide](docs/development.md)
 - [Deployment guide](docs/deployment.md)
 - [Proposal coverage review](docs/proposal-coverage.md)
+
+See the [live demo screenshots and integration checks](docs/demo-guide.md#live-execution-evidence).
